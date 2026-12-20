@@ -50,6 +50,12 @@ local function writeNewJson(path, data)
   assert(os.rename(pending, path))
 end
 
+local function boundSource(folder)
+  local path = join(folder, "source.json")
+  if not fs.isFile(path) then path = path .. ".previous" end
+  if fs.isFile(path) then return readJson(path).source end
+end
+
 local function ensureDirectory(path)
   Store.assertLocalPath(path)
   assert(fs.isDirectory(path) or fs.makeAllDirectories(path), "Cannot create folder: " .. path)
@@ -145,14 +151,26 @@ function Store:bind(session, source)
   session.info.source, session.project.source = source, source
 end
 
+function Store:relink(session, source)
+  local path = join(session.folder, "source.json")
+  local pending, previous = path .. ".tmp", path .. ".previous"
+  write(pending, json.encode({source=source}), "wb")
+  if fs.isFile(path) then
+    if fs.isFile(previous) then assert(os.remove(previous)) end
+    assert(os.rename(path, previous))
+  end
+  assert(os.rename(pending, path))
+  if fs.isFile(previous) then os.remove(previous) end
+  session.info.source, session.project.source = source, source
+end
+
 function Store:sessions(project)
   local result = {}
   for _, name in ipairs(entries(project.standalone and project.folder or join(project.folder, "sessions"))) do
     local path = join(project.standalone and project.folder or join(project.folder, "sessions"), name, "session.json")
     if fs.isFile(path) then
       local info = readJson(path)
-      local binding = join(fs.filePath(path), "source.json")
-      if fs.isFile(binding) then info.source = readJson(binding).source end
+      info.source = boundSource(fs.filePath(path)) or info.source
       result[#result + 1] = {
         folder=fs.filePath(path), project=project, name=name, info=info
       }
@@ -385,8 +403,8 @@ function Store:load(descriptor)
     folder=descriptor.folder, project=project, name=descriptor.name,
     info=readJson(join(descriptor.folder,"session.json")), records={}, boundaries={}, pack=join(descriptor.folder,"frames.pack"), nextPng=1, recovered=false, missing={}, editOps={}, editRevision=0
   }
-  local binding = join(session.folder,"source.json")
-  if fs.isFile(binding) then session.info.source=readJson(binding).source end
+  local binding = boundSource(session.folder)
+  if binding then session.info.source=binding end
   if session.info.source then project.source=session.info.source end
   assert(session.info.version == 1 or session.info.version == 2 or session.info.version == 3 or session.info.version == 4, "Unsupported AseLaps session format.")
   if session.info.version == 2 then
@@ -472,6 +490,7 @@ function Store:load(descriptor)
       damaged, lastPng = replay()
     end
   end
+  if binding then session.project.source=binding end
   if damaged then generation = generation + 1 end
   local name = generation == 0 and "events.jsonl" or string.format("events.%06d.jsonl", generation)
   session.journal = join(session.folder, name)

@@ -16,6 +16,7 @@ On Windows, `./build.ps1` checks `tools/ffmpeg` and `%APPDATA%/Aseprite/extensio
 
 - Resizable compact recorder window; restore previous bounds; one contextual Record/Pause/Resume button. Closing the recorder keeps recording. Record creates a session automatically in the configured recording root.
 - Recording starts manually by default. Settings can enable recording new artwork or resuming active recordings on the first edit. The first save links an unsaved recording to its artwork.
+- If an artwork moves, open it at the new location and use Library → Link moved recording to select its existing `session.json`. AseLaps saves the link for future launches. If only the recording root moves, set the new Recording folder in Settings.
 - Capture policies for new sessions are Balanced (interval), Every edit (change event), Low impact (2 seconds), and Smart Sampling (0.5–2 seconds based on edit events). Sampling does not guarantee one capture per stroke.
 - Recording Library discovers sessions under the configured root plus remembered paths, previews the selected session, and opens Studio or resumes the matching artwork. Import supports old session files.
 - Studio includes on-demand preview, playback, range sliders/marking, exclusion/restoration, undo of the last edit operation, 15/30/60-second sampling presets and Custom interval; MP4/GIF/PNG output; exact 1080p landscape, vertical, square, portrait presets with integer pixel scaling. Short recordings may produce a shorter duration than the selected target. MP4 uses the existing opaque background requirement.

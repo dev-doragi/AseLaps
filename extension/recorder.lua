@@ -41,6 +41,7 @@ function Recorder:remember(doc)
 end
 function Recorder:start(doc, crop, initial, folder)
   assert(not doc.running, "Stop the current session first.")
+  assert(not doc.needsRelink, "Link the existing recording before starting a new one.")
   local sprite = doc.sprite
   if crop then
     assert(crop.x >= 0 and crop.y >= 0 and crop.w > 0 and crop.h > 0
@@ -183,38 +184,97 @@ function Recorder:renamed(doc)
       if running then self:status(doc, "stopped") end
       self:findSession(doc, source)
       doc.autoAttempted = nil
-      if running and not doc.session and self.preferences.autoRecord == true then self:start(doc, info.crop, info.initial) end
+      if running and not doc.session and not doc.needsRelink and self.preferences.autoRecord == true then
+        self:start(doc, info.crop, info.initial)
+      end
     end
   end
   doc.filename = doc.sprite.filename
 end
 function Recorder:findSession(doc, source)
+  local fs = app.fs
   local key = self.store.pathKey(source)
-  local remembered=key and self.preferences.sessionsBySource and self.preferences.sessionsBySource[key]
-  if remembered and app.fs.isFile(remembered) then
-    local candidate=self.store:open(remembered)
-    if self.store.pathKey(candidate.project.source)==key then
-      doc.session,doc.project=candidate,candidate.project
-      return
+  local links = self.preferences.sessionsBySource or {}
+  local remembered = key and links[key]
+  doc.session,doc.project,doc.needsRelink=nil,self.store:project(doc.sprite, false),false
+  if not key then return end
+
+  local root = self.store:recordingFolder()
+  if remembered then
+    local folder = fs.filePath(remembered)
+    local relocated = fs.joinPath(root,fs.fileName(fs.filePath(folder)),fs.fileName(folder),"session.json")
+    local paths = {remembered}
+    if self.store.pathKey(relocated)~=self.store.pathKey(remembered) then paths[#paths+1]=relocated end
+    for _, path in ipairs(paths) do
+      if fs.isFile(path) then
+        local candidate=self.store:open(path)
+        if self.store.pathKey(candidate.project.source)==key then
+          doc.session,doc.project=candidate,candidate.project
+          self:remember(doc)
+          return
+        end
+      end
     end
   end
-  doc.session,doc.project=nil,self.store:project(doc.sprite, false)
-  if not key then return end
-  local unsaved = {folder=app.fs.joinPath(self.store:recordingFolder(), "_Unsaved"), title="Untitled", standalone=true}
+
+  local filename = fs.fileName(key)
+  doc.needsRelink = remembered ~= nil
+  for previous in pairs(links) do
+    if previous ~= key and fs.fileName(previous)==filename and not fs.isFile(previous) then
+      doc.needsRelink = true
+      break
+    end
+  end
+
+  local unsaved = {folder=fs.joinPath(root, "_Unsaved"), title="Untitled", standalone=true}
   local latest
   for _, project in ipairs({unsaved, doc.project}) do
     for _, candidate in ipairs(self.store:sessions(project)) do
-      local knownSource=candidate.info.source or (not project.standalone and project.source)
-      if self.store.pathKey(knownSource or nil)==key and (not latest or candidate.name>latest.name) then
+      local knownSource=self.store.pathKey(candidate.info.source or (not project.standalone and project.source) or nil)
+      if knownSource==key and (not latest or candidate.name>latest.name) then
         latest=candidate
+      elseif knownSource and knownSource~=key and fs.fileName(knownSource)==filename and not fs.isFile(knownSource) then
+        doc.needsRelink = true
       end
     end
   end
   if latest then
     local loaded=self.store:load(latest)
-    if self.store.pathKey(loaded.project.source)==key then doc.session,doc.project=loaded,loaded.project end
+    if self.store.pathKey(loaded.project.source)==key then
+      doc.session,doc.project,doc.needsRelink=loaded,loaded.project,false
+      self:remember(doc)
+    end
   end
 end
+
+function Recorder:linkSession(doc, session)
+  assert(not doc.running, "Pause the current recording first.")
+  local source = assert(self.store.source(doc.sprite), "Save the current artwork first.")
+  local key = self.store.pathKey(source)
+  local folder = self.store.pathKey(session.folder)
+  assert(not session.exporting, "Wait for the current export to finish.")
+  for _, other in pairs(self.documents) do
+    assert(not (other ~= doc and other.running and other.session and self.store.pathKey(other.session.folder)==folder),
+      "Pause this recording in the other artwork first.")
+  end
+  if self.store.pathKey(session.project.source) ~= key then self.store:relink(session, source) end
+  for _, other in pairs(self.documents) do
+    if other ~= doc and other.session and self.store.pathKey(other.session.folder)==folder then
+      other.session,other.project=nil,self.store:project(other.sprite,false)
+      other.autoAttempted=true
+    end
+  end
+  doc.session,doc.project,doc.needsRelink,doc.autoAttempted=session,session.project,false,true
+  if self.preferences.sessionsBySource then
+    local links = {}
+    for previous, path in pairs(self.preferences.sessionsBySource) do
+      if previous==key or self.store.pathKey(app.fs.filePath(path))~=folder then links[previous]=path end
+    end
+    self.preferences.sessionsBySource=links
+  end
+  self:remember(doc)
+end
+
 function Recorder:changed(doc)
   if self.busy then return end
   local ok, sampled = self:guard(doc, function()
@@ -230,7 +290,7 @@ function Recorder:changed(doc)
         self:sample(doc, false)
         return true
       end
-    elseif self.preferences.autoRecord == true then
+    elseif not doc.needsRelink and self.preferences.autoRecord == true then
       doc.autoAttempted=true
       local crop=self.preferences.crop
       if crop and (crop.x+crop.w>doc.sprite.width or crop.y+crop.h>doc.sprite.height) then crop=nil end

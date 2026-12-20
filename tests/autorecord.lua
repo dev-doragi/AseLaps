@@ -58,4 +58,51 @@ sprite = Sprite(8,8)
 paint(6)
 assert(not recorder.documents[sprite.id].session)
 recorder:shutdown()
+app.command.CloseFile{ui=false}
+app.command.CloseFile{ui=false}
+
+local moved = fs.joinPath(work,"moved")
+Store.ensureDirectory(moved)
+local newPath = fs.joinPath(moved,"art.aseprite")
+Store.move(path, newPath)
+prefs.autoRecord = true
+recorder = newRecorder()
+recorder:watch()
+sprite = assert(app.open(newPath))
+doc = assert(recorder.documents[sprite.id])
+assert(doc.needsRelink and not doc.session)
+paint(6)
+assert(not doc.running and not doc.session)
+assert(not pcall(recorder.start, recorder, doc))
+local sessionPath = fs.joinPath(folder,"session.json")
+local journal = Store.readText(fs.joinPath(folder,"events.jsonl"))
+recorder:linkSession(doc,store:open(sessionPath))
+assert(doc.session.folder==folder and not doc.needsRelink and not doc.running)
+assert(Store.readText(fs.joinPath(folder,"events.jsonl"))==journal)
+assert(Store.pathKey(store:open(sessionPath).project.source)==Store.pathKey(newPath))
+recorder:shutdown()
+app.command.CloseFile{ui=false}
+
+local newRoot = fs.joinPath(work,"moved recordings")
+local newFolder = fs.joinPath(newRoot,"_Unsaved",fs.fileName(folder))
+Store.move(prefs.recordingFolder,newRoot)
+prefs.recordingFolder=newRoot
+recorder = newRecorder()
+recorder:watch()
+sprite = assert(app.open(newPath))
+doc = assert(recorder.documents[sprite.id])
+assert(Store.pathKey(doc.session.folder)==Store.pathKey(newFolder))
+assert(Store.pathKey(prefs.sessionsBySource[Store.pathKey(newPath)])==Store.pathKey(fs.joinPath(newFolder,"session.json")))
+assert(doc.session.history.count==3 and not doc.running)
+recorder:shutdown()
+app.command.CloseFile{ui=false}
+
+prefs.sessionsBySource=nil
+recorder = newRecorder()
+recorder:watch()
+sprite = assert(app.open(newPath))
+doc = assert(recorder.documents[sprite.id])
+assert(Store.pathKey(doc.session.folder)==Store.pathKey(newFolder))
+assert(doc.session.history.count==3 and not doc.running)
+recorder:shutdown()
 print("ASELAPS_AUTORECORD_OK")

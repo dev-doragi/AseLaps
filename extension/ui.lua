@@ -248,7 +248,13 @@ function Ui:settings()
         encoder = fs.normalizePath(encoder)
       end
       prefs.initial, prefs.autoResume, prefs.ffmpeg, prefs.crop = data.initial, data.auto, encoder, area
+      local previousFolder=self.recorder.store:recordingFolder()
       prefs.recordingFolder=fs.normalizePath(data.recordingFolder)
+      local doc=self:document()
+      if doc and not doc.running and not doc.session
+        and self.recorder.store.pathKey(previousFolder)~=self.recorder.store.pathKey(prefs.recordingFolder) then
+        self.recorder:findSession(doc,self.recorder.store.source(doc.sprite))
+      end
       dlg:close()
     end)
   end }
@@ -275,6 +281,28 @@ function Ui:pickFile(title, filename, save, types)
     if save then self.recorder.store.assertLocalPath(path) end
     return path
   end
+end
+
+function Ui:linkRecording(path)
+  local doc=assert(self:document(),"Open the artwork you want to link.")
+  assert(not doc.running,"Pause the current recording first.")
+  local store=self.recorder.store
+  local source=assert(store.source(doc.sprite),"Save the current artwork first.")
+  if not path then
+    local previous=self.preferences.lastSessionFolder
+    path=self:pickFile("Link AseLaps recording",fs.joinPath(previous or store:recordingFolder(),"session.json"),false,{"json"})
+    if not path then return false end
+  end
+  local session=store:open(path)
+  if app.alert{title="Link recording",text={"Artwork: "..doc.sprite.filename,
+    "Recording: "..session.folder,"Previous artwork: "..(session.project.source or "None")},
+    buttons={"Link Recording","Cancel"}}~=1 then return false end
+  if store.pathKey(store.source(doc.sprite))~=store.pathKey(source) then error("The current artwork changed.") end
+  self.recorder:linkSession(doc,session)
+  self.preferences.lastSessionFolder=fs.filePath(path)
+  self.selected,self.notice=nil,nil
+  self:refresh()
+  return true
 end
 
 function Ui:sessions()
@@ -343,6 +371,9 @@ function Ui:sessions()
     dlg:label{id="thumbnailStatus"}
     refreshThumbnail()
     dlg:button{text="Open Studio",onclick=function() self:attempt(function() open(paths[dlg.data.art]) end) end}
+    dlg:button{text="Link to Current Artwork...",onclick=function() self:attempt(function()
+      if self:linkRecording(paths[dlg.data.art]) then dlg:close() end
+    end) end}
     dlg:button{text="Resume",onclick=function() self:attempt(function()
       local path=paths[dlg.data.art]
       local session=store:open(path)
@@ -359,6 +390,9 @@ function Ui:sessions()
   dlg:newrow()
   dlg:button{text="Import recording...",onclick=function() self:attempt(function()
     open(self:pickFile("Open AseLaps recording",fs.joinPath(self.preferences.lastSessionFolder or root,"session.json"),false,{"json"}))
+  end) end}
+  dlg:button{text="Link moved recording...",onclick=function() self:attempt(function()
+    if self:linkRecording() then dlg:close() end
   end) end}
   dlg:button{text="Close"}
   dlg:show{autoscrollbars=true}
