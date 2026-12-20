@@ -8,7 +8,9 @@ Source-only development candidate for Aseprite 1.3.18.6+ on Windows (existing AP
 2. Copy the contents of `extension/` over the existing AseLaps package directory. Do not delete existing files or replace the whole folder: retain the local FFmpeg binary and any companion DLLs, settings, and session data.
 3. Reopen Aseprite and run AseLaps from File → AseLaps. Test first with a disposable artwork.
 
-FFmpeg resolution order: `extension/ffmpeg.exe`, `extension/bin/ffmpeg.exe`, `extension/ffmpeg/bin/ffmpeg.exe`, then the previously configured absolute path. `extension/` means the installed package root, not necessarily the directory name in this source tree. Package-local binaries take precedence. The fallback path is retained in preferences. A successful check is cached for the current process, and Settings can force a recheck. The build script intentionally does not bundle FFmpeg; Codex should implement the user's local package/update strategy separately. Do not redistribute third-party binaries before reviewing their licenses.
+FFmpeg resolution order: `ffmpeg.exe`, `bin/ffmpeg.exe`, and `ffmpeg/bin/ffmpeg.exe` inside the installed extension, then the previously configured absolute path. A successful check is cached for the current process, and Settings can force a recheck.
+
+On Windows, `./build.ps1` checks `tools/ffmpeg` and `%APPDATA%/Aseprite/extensions/AseLaps/bin` for `ffmpeg.exe`. If found, it creates `.test-work/AseLaps-local.aseprite-extension` with `bin/ffmpeg.exe` and its sibling DLLs. Use `-FFmpegDirectory` to supply another directory. The tracked `AseLaps.aseprite-extension` is the source-only package.
 
 ## User-facing changes
 

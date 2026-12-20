@@ -6,9 +6,18 @@ $source = Join-Path $PSScriptRoot 'extension'
 $package = Join-Path $PSScriptRoot 'AseLaps.aseprite-extension'
 $encoderFiles = @()
 if (-not $PSBoundParameters.ContainsKey('FFmpegDirectory')) {
-    $defaultEncoderDirectory = Join-Path $PSScriptRoot 'tools\ffmpeg'
-    if (Test-Path -LiteralPath (Join-Path $defaultEncoderDirectory 'ffmpeg.exe') -PathType Leaf) {
-        $FFmpegDirectory = $defaultEncoderDirectory
+    $encoderDirectories = @(Join-Path $PSScriptRoot 'tools\ffmpeg')
+    if ($env:APPDATA) {
+        $encoderDirectories += Join-Path $env:APPDATA 'Aseprite\extensions\AseLaps\bin'
+    }
+    foreach ($directory in $encoderDirectories) {
+        if (Test-Path -LiteralPath (Join-Path $directory 'ffmpeg.exe') -PathType Leaf) {
+            $FFmpegDirectory = $directory
+            break
+        }
+    }
+    if (-not $FFmpegDirectory) {
+        Write-Warning 'No local FFmpeg found. Building the source-only package.'
     }
 }
 if ($FFmpegDirectory) {
