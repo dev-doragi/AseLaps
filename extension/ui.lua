@@ -106,95 +106,126 @@ function Ui:record(action)
 end
 
 function Ui:refresh()
-  local dlg=self.main
+  local dlg = self.main
   if not dlg then return end
-  local sprite,doc=app.sprite,self:document()
-  local session=doc and doc.session
-  local selected=session or (not doc and self.selected)
-  local running=doc and doc.running
-  local resumable=session and session.info.version>=2 and (session.faulted or session.history.status~="stopped")
-  local autoResume=resumable and not session.faulted and session.history.status=="recording" and self.preferences.autoResume==true
-  local function modify(id,key,value)
-    local cache=id..key
-    if self.labels[cache]~=value then
-      self.labels[cache]=value
-      dlg:modify{id=id,[key]=value}
-    end
-  end
-  modify("project","text",sprite and fs.fileName(sprite.filename) or "Open an artwork")
-  modify("status","text",(running and "REC" or session and session.faulted and "Storage error" or autoResume and "Resumes on edit" or resumable and "Paused" or "Ready").."  |  "..duration(self.recorder.elapsed(doc)))
-  modify("count","text",string.format("%d captures",session and session.history.count or 0))
-  modify("record","text",running and "Pause" or resumable and "Resume" or "Record")
-  local icon=running and "record" or resumable and "pause" or "stop"
-  if self.recorderIcon~=icon then
-    self.recorderIcon=icon
+  local doc = self:document()
+  local session = doc and doc.session
+  local running = doc and doc.running
+  local resumable = session and session.info.version >= 2 and
+    (session.faulted or session.history.status ~= "stopped")
+  local missing = doc and doc.needsRelink
+  local name = doc and fs.fileTitle(doc.sprite.filename) or "Open artwork"
+  if name == "" then name = "Untitled" end
+  local action = running and "Pause" or missing and "Relink" or resumable and "Resume" or "Record"
+  local elapsed = duration(self.recorder.elapsed(doc))
+  if self.action~=action or self.elapsed~=elapsed or self.name~=name or self.enabled~=(doc~=nil) then
+    self.action,self.elapsed,self.name=action,elapsed,name
+    self.enabled=doc~=nil
     dlg:repaint()
   end
-  modify("count","visible",not self.preferences.compact)
-  modify("snapshot","visible",not self.preferences.compact)
-  modify("project","visible",not self.preferences.compact)
-  modify("record","enabled",not not doc)
-  modify("stop","enabled",not not resumable)
-  modify("snapshot","enabled",not not running)
-  modify("studio","enabled",not not selected)
-  modify("notice","text",self.notice or (session and not sprite.hasAssociatedFile and "Save the artwork to resume this recording later." or ""))
+  if self.menu and (doc~=self.menuDoc or session~=self.menuSession or action~=self.menuAction) then
+    self.menu:close()
+  end
+  if self.notice then
+    local message=self.notice
+    self.notice=nil
+    self:showError(message)
+  end
 end
+
+function Ui:transport(command)
+  self.recorder:tick(0)
+  self:refresh()
+  if self.menu then self.menu:close() end
+  if not self.enabled then return end
+  if command=="Relink" and self.action=="Relink" then return self:linkRecording() end
+  if command=="Stop" then
+    if self.action~="Pause" and self.action~="Resume" then return end
+    if app.alert{title="Stop Recording",text="Stopping ends this recording. Use Pause to resume later.",
+      buttons={"Cancel","Stop Recording"}}~=2 then return end
+  elseif command~=self.action then return end
+  self.selected=nil
+  self:record(function(doc)
+    if command=="Pause" then self.recorder:status(doc,"paused")
+    elseif command=="Resume" then self.recorder:resume(doc)
+    elseif command=="Stop" then self.recorder:status(doc,"stopped")
+    elseif command=="Record" then self.recorder:start(doc,self.preferences.crop,self.preferences.initial) end
+  end)
+end
+
+function Ui:recordingMenu()
+  if self.menu then self.menu:close(); return end
+  local doc=self:document()
+  local session=doc and doc.session
+  local menu
+  menu=Dialog{title="AseLaps",onclose=function()
+    self.menu,self.menuDoc,self.menuSession,self.menuAction=nil,nil,nil,nil
+    if self.main then self.main:repaint() end
+  end}
+  local function item(text,enabled,action)
+    menu:button{text=text,enabled=not not enabled,onclick=function()
+      menu:close()
+      self:attempt(action)
+    end}
+    menu:newrow()
+  end
+  local available=session and session.history.count>0
+  item("Preview",available,function() self:exportDialog(session) end)
+  item("Export",available,function() self:exportDialog(session,nil,false,true) end)
+  if doc and doc.running then
+    item("Capture",true,function() self:record(function(current) self.recorder:capture(current,false,true) end) end)
+  end
+  item("Library",true,function() self:sessions() end)
+  item("Settings",true,function() self:settings() end)
+  local bar,size=self.main.bounds,menu.sizeHint
+  local y=bar.y+bar.height
+  if y+size.height>app.window.height then y=math.max(0,bar.y-size.height) end
+  self.menu,self.menuDoc,self.menuSession,self.menuAction=menu,doc,session,self.action
+  menu:show{wait=false,bounds=Rectangle(math.max(0,bar.x+bar.width-size.width),y,size.width,size.height)}
+  self.main:repaint()
+end
+
 
 function Ui:show()
   if self.main then return end
   local prefs=self.preferences
   local dlg
   dlg=Dialog{title="AseLaps",resizeable=true,onclose=function()
-    if dlg then
-      local ok,b=pcall(function() return dlg.bounds end)
-      if ok and b then prefs.recorderBounds={x=b.x,y=b.y,w=b.width,h=b.height} end
-    end
+    local b=dlg.bounds
+    if self.menu then self.menu:close() end
+    prefs.transportPosition={x=b.x,y=b.y,width=b.width}
+    if not self.shuttingDown then prefs.miniBarVisible=false end
     self.main=nil
   end}
-  self.main,self.labels=dlg,{}
+  self.main=dlg
   self.selected=nil
-  dlg:label{id="project",text="Artwork"}
-  dlg:newrow()
-  dlg:canvas{width=10,height=10,hexpand=false,vexpand=false,onpaint=function(ev)
-    Widgets.icon(ev.context,self.recorderIcon or "stop")
-  end}
-  dlg:label{id="status",text="Ready  |  00:00:00"}
-  dlg:label{id="count",text="0 captures"}
-  dlg:newrow()
-  dlg:button{id="record",text="Record",onclick=function()
-    self:record(function(doc)
-      self.selected,self.notice=nil,nil
-      if doc.running then self.recorder:status(doc,"paused")
-      elseif doc.session and doc.session.info.version>=2 and (doc.session.faulted or doc.session.history.status~="stopped") then self.recorder:resume(doc)
-      else self.recorder:start(doc,prefs.crop,prefs.initial) end
-    end)
-  end}
-  dlg:button{id="stop",text="Stop",tooltip="Finish this recording. Use Pause to continue later.",onclick=function()
-    self:record(function(doc) self.recorder:status(doc,"stopped") end)
-  end}
-  dlg:button{id="snapshot",text="Capture",tooltip="Save the current artwork immediately",onclick=function()
-    self:record(function(doc) self.recorder:capture(doc,false,true) end)
-  end}
-  dlg:newrow()
-  dlg:button{id="studio",text="Studio",tooltip="Preview, trim and export your timelapse",onclick=function()
-    self:attempt(function() self:exportDialog(assert((self:document() and self:document().session) or self.selected)) end)
-  end}
-  dlg:button{text="Library",onclick=function() self:attempt(function() self:sessions() end) end}
-  dlg:button{text="Settings",onclick=function() self:settings() end}
-  dlg:button{id="compact",text=prefs.compact and "Expand" or "Compact",onclick=function()
-    prefs.compact=not prefs.compact
-    dlg:modify{id="compact",text=prefs.compact and "Expand" or "Compact"}
-    self:refresh()
-    dlg.bounds=Rectangle(dlg.bounds.x,dlg.bounds.y,dlg.sizeHint.width,dlg.sizeHint.height)
-  end}
-  dlg:newrow()
-  dlg:label{id="notice",text=""}
+  local barWidth=366
+  dlg:canvas{id="bar",width=barWidth,height=20,hexpand=true,vexpand=false,
+    onpaint=function(ev)
+      barWidth=ev.context.width
+      Widgets.recordingBar(ev.context,self)
+    end,
+    onmouseup=function(ev)
+      local command=Widgets.barCommand(ev.x,ev.y,self.action,barWidth)
+      if not command then return end
+      self:attempt(function()
+        if command=="Menu" then self:recordingMenu()
+        else self:transport(command) end
+      end)
+    end}
   self:refresh()
-  local b=prefs.recorderBounds
-  local args={wait=false,autoscrollbars=true}
-  if b and b.w and b.h and b.w>0 and b.h>0 then args.bounds=Rectangle(b.x,b.y,b.w,b.h) end
-  dlg:show(args)
+  dlg:show{wait=false}
+  local size=dlg.sizeHint
+  local width,height=app.window.width,app.window.height
+  local pos=prefs.transportPosition
+  local restoredWidth=math.min(width,math.max(size.width,pos and pos.width or 0))
+  if not pos or pos.x<0 or pos.y<0 or pos.x+restoredWidth>width or pos.y+size.height>height then
+    pos={x=math.max(0,width-restoredWidth-22),y=math.max(0,math.min(49,height-size.height))}
+  end
+  prefs.miniBarVisible=true
+  dlg.bounds=Rectangle(pos.x,pos.y,restoredWidth,size.height)
 end
+
 
 function Ui:settings()
   local prefs = self.preferences
@@ -758,7 +789,7 @@ function Ui:alignResize(session)
   showPreview(dlg)
 end
 
-function Ui:exportDialog(session, head, animation)
+function Ui:exportDialog(session, head, animation, outputTab)
   local store,prefs=self.recorder.store,self.preferences
   local recording=self:recordingDocument(session)
   if recording then session=recording.session end
@@ -1069,7 +1100,7 @@ function Ui:exportDialog(session, head, animation)
   dlg:combobox{id="background",label="Background",options={"White","Black","Transparent"},option=saved.background or "White",onchange=update}
   dlg:entry{id="ratio",label="Aspect ratio (W:H)",text=saved.ratio or "",onchange=update}
 
-  dlg:endtabs{selected="cutTab"}
+  dlg:endtabs{selected=outputTab and "outputTab" or "cutTab"}
   dlg:label{id="size",label="Output",text="-"}
   dlg:button{id="save",text="Export...",onclick=function()
     stop()

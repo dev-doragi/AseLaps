@@ -1,4 +1,4 @@
-# AseLaps 2.3.0-rc.1
+# AseLaps 2.3.0-rc.5
 
 Source-only development candidate for Aseprite 1.3.18.6+ on Windows (existing API gate retained). This is not a verified public release. No FFmpeg executable, DLL, or external binary is bundled.
 
@@ -14,7 +14,7 @@ On Windows, `./build.ps1` checks `tools/ffmpeg` and `%APPDATA%/Aseprite/extensio
 
 ## User-facing changes
 
-- Resizable compact recorder window; restore previous bounds; one contextual Record/Pause/Resume button. Closing the recorder keeps recording. Record creates a session automatically in the configured recording root.
+- The mini bar opens in the upper right and remembers its position and visibility. Use REC, Pause, Resume and Stop. Toggle the arrow for Preview, Export, Capture, Library or Settings. Closing the bar keeps recording. File → AseLaps brings it back.
 - Recording starts manually by default. Settings can enable recording new artwork or resuming active recordings on the first edit. The first save links an unsaved recording to its artwork.
 - If an artwork moves, open it at the new location and use Library → Link moved recording to select its existing `session.json`. AseLaps saves the link for future launches. If only the recording root moves, set the new Recording folder in Settings.
 - Capture policies for new sessions are Balanced (interval), Every edit (change event), Low impact (2 seconds), and Smart Sampling (0.5–2 seconds based on edit events). Sampling does not guarantee one capture per stroke.

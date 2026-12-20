@@ -32,8 +32,13 @@ function init(plugin)
   end)
   ui = Ui.new(recorder, Export, plugin.preferences)
   recorder:watch()
+  local firstTick=true
   timer = Timer{ interval=0.25, ontick=function()
     recorder:tick()
+    if firstTick then
+      firstTick=false
+      if prefs.miniBarVisible~=false then ui:show() end
+    end
     if warning then
       ui.notice, warning = warning, nil
       -- Non-modal; a hidden recorder is reopened only on failure.
@@ -47,7 +52,10 @@ end
 function exit()
   if timer then timer:stop() end
   if ui and ui.studio then ui.studio:close() end
-  if ui and ui.main then ui.main:close() end
+  if ui and ui.main then
+    ui.shuttingDown=true
+    ui.main:close()
+  end
   if recorder then recorder:shutdown() end
   recorder, timer, ui = nil, nil, nil
 end
