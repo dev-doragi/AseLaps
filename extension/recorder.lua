@@ -183,7 +183,7 @@ function Recorder:renamed(doc)
       if running then self:status(doc, "stopped") end
       self:findSession(doc, source)
       doc.autoAttempted = nil
-      if running and not doc.session then self:start(doc, info.crop, info.initial) end
+      if running and not doc.session and self.preferences.autoRecord == true then self:start(doc, info.crop, info.initial) end
     end
   end
   doc.filename = doc.sprite.filename
@@ -224,13 +224,13 @@ function Recorder:changed(doc)
     if doc.running or doc.autoAttempted then return end
     if app.sprite==doc.sprite and app.frame then doc.frame=app.frame.frameNumber end
     if doc.session then
-      if self.preferences.autoResume ~= false and doc.session.history.status == "recording" and not doc.session.exporting then
+      if self.preferences.autoResume == true and doc.session.history.status == "recording" and not doc.session.exporting then
         doc.autoAttempted=true
         self:resume(doc)
         self:sample(doc, false)
         return true
       end
-    elseif self.preferences.autoRecord ~= false then
+    elseif self.preferences.autoRecord == true then
       doc.autoAttempted=true
       local crop=self.preferences.crop
       if crop and (crop.x+crop.w>doc.sprite.width or crop.y+crop.h>doc.sprite.height) then crop=nil end

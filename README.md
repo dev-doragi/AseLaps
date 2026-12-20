@@ -15,7 +15,7 @@ On Windows, `./build.ps1` checks `tools/ffmpeg` and `%APPDATA%/Aseprite/extensio
 ## User-facing changes
 
 - Resizable compact recorder window; restore previous bounds; one contextual Record/Pause/Resume button. Closing the recorder keeps recording. Record creates a session automatically in the configured recording root.
-- Auto Record starts on the first edit, including on an unsaved canvas. The first save links that recording to the artwork path. Reopening the same artwork resumes an active recording on its first edit. Pause and Stop require manual action to record again. Both automatic behaviors can be disabled in Settings.
+- Recording starts manually by default. Settings can enable recording new artwork or resuming active recordings on the first edit. The first save links an unsaved recording to its artwork.
 - Capture policies for new sessions are Balanced (interval), Every edit (change event), Low impact (2 seconds), and Smart Sampling (0.5–2 seconds based on edit events). Sampling does not guarantee one capture per stroke.
 - Recording Library discovers sessions under the configured root plus remembered paths, previews the selected session, and opens Studio or resumes the matching artwork. Import supports old session files.
 - Studio includes on-demand preview, playback, range sliders/marking, exclusion/restoration, undo of the last edit operation, 15/30/60-second sampling presets and Custom interval; MP4/GIF/PNG output; exact 1080p landscape, vertical, square, portrait presets with integer pixel scaling. Short recordings may produce a shorter duration than the selected target. MP4 uses the existing opaque background requirement.

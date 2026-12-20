@@ -113,7 +113,7 @@ function Ui:refresh()
   local selected=session or (not doc and self.selected)
   local running=doc and doc.running
   local resumable=session and session.info.version>=2 and (session.faulted or session.history.status~="stopped")
-  local autoResume=resumable and not session.faulted and session.history.status=="recording" and self.preferences.autoResume~=false
+  local autoResume=resumable and not session.faulted and session.history.status=="recording" and self.preferences.autoResume==true
   local function modify(id,key,value)
     local cache=id..key
     if self.labels[cache]~=value then
@@ -204,8 +204,8 @@ function Ui:settings()
   dlg:entry{id="recordingFolder",label="Recording folder",text=self.recorder.store:recordingFolder()}
   dlg:label{text="Choose a local folder outside OneDrive. Existing sessions stay in place."}
   dlg:check{ id="initial", label="New sessions", text="Initial snapshot", selected=prefs.initial ~= false }
-  dlg:check{ id="auto", label="On reopen", text="Resume recording", selected=prefs.autoResume ~= false }
-  dlg:check{id="autoRecord",label="New artwork",text="Record automatically",selected=prefs.autoRecord~=false}
+  dlg:check{ id="auto", label="On reopen", text="Resume recording", selected=prefs.autoResume == true }
+  dlg:check{id="autoRecord",label="New artwork",text="Record automatically",selected=prefs.autoRecord==true}
   dlg:combobox{id="captureMode",label="Recording mode",options={"Balanced","Every edit","Low impact","Smart Sampling"},option=prefs.captureMode or "Balanced"}
   local intervals = {[500]="0.5 seconds", [1000]="1 second", [2000]="2 seconds"}
   dlg:combobox{ id="interval", label="Capture while drawing", options={"0.5 seconds", "1 second", "2 seconds"},

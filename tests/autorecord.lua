@@ -4,7 +4,7 @@ local function module(name) return dofile(fs.joinPath(root,"extension",name..".l
 assert(loadfile(fs.joinPath(root,"extension","ui.lua")))
 assert(loadfile(fs.joinPath(root,"extension","init.lua")))
 local History, Store, Recorder = module("history"), module("store"), module("recorder")
-local prefs = {recordingFolder=fs.joinPath(work,"recordings"), initial=false}
+local prefs = {recordingFolder=fs.joinPath(work,"recordings"), initial=false, autoRecord=true, autoResume=true}
 local store = Store.new(fs.joinPath(work,"legacy"), History, prefs)
 local function newRecorder()
   return Recorder.new(store, History, prefs, function(message) error(message) end)
@@ -53,7 +53,7 @@ assert(not doc.running and doc.session.history.count==3)
 recorder:status(doc,"stopped")
 paint(5)
 assert(not doc.running and doc.session.history.count==3)
-prefs.autoRecord = false
+prefs.autoRecord, prefs.autoResume = nil, nil
 sprite = Sprite(8,8)
 paint(6)
 assert(not recorder.documents[sprite.id].session)
